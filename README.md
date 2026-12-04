@@ -1,10 +1,10 @@
 # lab-zitadel
 
-A hardened, self-contained Helm chart and local lab environment for deploying [ZITADEL](https://zitadel.com/) on a homelab Kubernetes cluster running **Talos Linux** (enforcing the `restricted` Pod Security Standard), **Cloudflare Tunnel** forwarding to a **Traefik Kubernetes Gateway** (`gateway.networking.k8s.io/v1` with `h2c`), **Longhorn** persistent storage, and [`joeckr/oci-postgres`](https://github.com/joeckr/oci-postgres) as the rootless PostgreSQL backend.
+A hardened, self-contained Helm chart, OpenTofu Proxmox LXC module, and local lab environment for deploying [ZITADEL](https://zitadel.com/) across local container runtimes, **Talos Linux Kubernetes** (enforcing the `restricted` Pod Security Standard with **Cloudflare Tunnel**, **Traefik Kubernetes Gateway** `h2c`, **Longhorn**, and [`joeckr/oci-postgres`](https://github.com/joeckr/oci-postgres)), and **Proxmox VE LXC** via Podman Quadlet.
 
 > [!IMPORTANT]
 > **Update the Hostname & Domain for Your Environment**
-> The default configuration in [`chart/values.yaml`](chart/values.yaml) uses **`zitadel.joeckr.dev`**. If you are deploying this chart in your own homelab, override `zitadel.externalDomain` and `httpRoute.hostnames` (plus `httpRoute.parentRefs` if your Traefik Gateway uses a different name or namespace) before installing.
+> The default configuration in [`deploy/helm/values.yaml`](deploy/helm/values.yaml) uses **`zitadel.joeckr.dev`**. Override `zitadel.externalDomain` and `httpRoute.hostnames` (plus `httpRoute.parentRefs` if your Traefik Gateway uses a different name or namespace) before deploying.
 
 ---
 
@@ -22,10 +22,10 @@ Cloudflare Tunnel (cloudflared, http2Origin: true)
    ▼
 Traefik Kubernetes Gateway (Gateway API)
    │  HTTPRoute (zitadel.joeckr.dev)
-   ├── /ui/v2/login (optional) ──▶ ZITADEL Login V2 Service (:3000) ──▶ Login V2 Pod
-   │                                                                        │
-   ▼  / (h2c / HTTP/2)                                                      │ HTTP
-ZITADEL Service (:8080, appProtocol: kubernetes.io/h2c) ◀───────────────────┘
+   ├── /ui/v2/login ──▶ ZITADEL Login V2 Service (:3000) ──▶ Login V2 Pod (Next.js)
+   │                                                               │
+   ▼  / (h2c / HTTP/2)                                             │ HTTP (Private Key JWT)
+ZITADEL Service (:8080, appProtocol: kubernetes.io/h2c) ◀──────────┘
    │
    ▼
 ZITADEL Core Pod (start-from-init)
@@ -34,22 +34,32 @@ ZITADEL Core Pod (start-from-init)
 PostgreSQL Service (zitadel-pg:5432) ──▶ Rootless PostgreSQL Pod (Longhorn PVC)
 ```
 
-### Key Features
+---
 
-- **ZITADEL v4 Core & Login V2 (`chart/`)**:
-  - Runs `ghcr.io/zitadel/zitadel:v4.20.4` with `start-from-init --masterkeyFromEnv --tlsMode external`, health/readiness/startup probes (`/debug/healthz`, `/debug/ready`), and automatic schema initialization.
-  - Bundles and auto-bootstraps the standalone **Login V2** UI (`ghcr.io/zitadel/zitadel-login:v4.20.4`) using an auto-generated RSA keypair (`kubernetes.io/tls` Secret) registered as a `SystemAPIUser`, with `/ui/v2/login` routed automatically on the `HTTPRoute`.
-- **Rootless PostgreSQL Subchart ([`joeckr/oci-postgres`](https://github.com/joeckr/oci-postgres))**:
-  - Declared as an OCI Helm dependency (`oci://ghcr.io/joeckr/charts`, `postgres` `0.3.0`) using `ghcr.io/joeckr/postgres:0.3.0`.
-  - Runs rootless under Restricted PSS backed by a Longhorn `ReadWriteOnce` PVC (`5Gi`).
-  - Can be disabled (`postgres.enabled=false`) in favor of an external PostgreSQL database (`externalPostgres.*`).
-- **Traefik Kubernetes Gateway API (`HTTPRoute` + `h2c`)**:
-  - Routes `zitadel.joeckr.dev` through your Traefik Kubernetes Gateway (`gateway.networking.k8s.io/v1`).
-  - Configures `appProtocol: kubernetes.io/h2c` on the ZITADEL Service so Traefik speaks cleartext HTTP/2 (`h2c`) for gRPC when TLS is terminated externally by Cloudflare.
+## Features
+
+- **Multi-Target Deployments (`deploy/`)**:
+  - **Helm Chart (`deploy/helm/`)**: Single source of truth for the ZITADEL workload — deploys **ZITADEL v4 Core** (`ghcr.io/zitadel/zitadel:v4.21.0`, `start-from-init --masterkeyFromEnv --tlsMode external`), **Login V2 UI** (`ghcr.io/zitadel/zitadel-login:v4.21.0`, auto-bootstrapped with a `SystemAPIUsers` RSA keypair `kubernetes.io/tls` Secret), and embedded rootless **PostgreSQL** (`oci://ghcr.io/joeckr/charts` `postgres` `0.4.0` / `ghcr.io/joeckr/postgres`, or external PostgreSQL via `externalPostgres.*`).
+  - **Traefik Kubernetes Gateway API (`HTTPRoute` + `h2c`)**: Configures `appProtocol: kubernetes.io/h2c` on the ZITADEL Service so Traefik speaks cleartext HTTP/2 / gRPC behind Cloudflare Edge TLS, and routes `/ui/v2/login` automatically to Login V2.
+  - **OpenTofu — Proxmox LXC (`deploy/tofu/proxmox-lxc/`)**: Self-contained, OCI-publishable module provisioning an unprivileged Proxmox VE LXC (`2 vCPU / 2048 MiB RAM / 16 GiB disk`) via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox-lxc/ansible/`) rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit exposing `:8080` (Core) and `:3000` (Login V2).
 - **Hardened for Talos Linux & PSS `restricted`**:
-  - `runAsNonRoot: true`, `readOnlyRootFilesystem: true` (core), `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`, and `automountServiceAccountToken: false`.
-  - Supports pre-created Kubernetes Secrets (`zitadel.existingSecret`) to keep the 32-character masterkey and database credentials out of Git.
-  - Control-plane/master tolerations included for compact Talos homelab clusters.
+  - `runAsNonRoot: true`, `readOnlyRootFilesystem: true` (Core), `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`, `automountServiceAccountToken: false`, and control-plane/master tolerations.
+  - Supports pre-created Kubernetes Secrets (`zitadel.existingSecret`) and External Secrets Operator (ESO) to keep the 32-character masterkey, session cookie secret, and PostgreSQL credentials out of Git.
+- **Local Preview (`compose.yml`)**:
+  - Spin up ZITADEL Core + rootless PostgreSQL locally on `http://localhost:8080/ui/console` in seconds without requiring a cluster or hypervisor.
+- **Environment, Tooling & CI (`mise`, `hk`, `.github/workflows/`)**:
+  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.0`) workflows for linting (`actionlint`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing both the Helm chart and OpenTofu Proxmox LXC module to GHCR.
+
+---
+
+## Documentation
+
+Extended guides live under [`docs/`](docs/README.md):
+
+- [Deployment Methods](docs/deployment.md) — Local Compose, Helm on Talos Kubernetes (with Cloudflare Tunnel, Traefik Gateway API `h2c`, OIDC, and Login V2 setup), OpenTofu + Ansible (Helm → Quadlet `.kube`) on Proxmox LXC, and full values reference.
+- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling ZITADEL Helm and Proxmox LXC (`tofu-controller` + Ansible runner) with Flux CD and ESO secret injection.
+- [Security & Hardened Architecture](docs/security.md) — Kubernetes PSS `restricted` compliance matrix, Trivy config policy notes, Proxmox LXC defaults, and hardened Podman setup.
+- [Testing & Validation](docs/testing.md) — 3-tier container/Kubernetes validation workflow plus OpenTofu and Ansible checks.
 
 ---
 
@@ -58,231 +68,42 @@ PostgreSQL Service (zitadel-pg:5432) ──▶ Rootless PostgreSQL Pod (Longhorn
 ```text
 .
 ├── .github/
+│   ├── dependabot.yml
 │   └── workflows/
-│       ├── lint.yml                     # Lints workflows, commits, and shell scripts
-│       ├── security.yml                 # Scans for secrets and audits workflow security
-│       ├── release.yml                  # Semantic release and Helm chart publishing to GHCR
-│       └── test_release.yml             # PR dry-run test for releases and chart packaging
-├── chart/
-│   ├── Chart.yaml                       # Helm chart metadata + oci-postgres dependency
-│   ├── Chart.lock                       # Locked OCI subchart dependencies
-│   ├── values.yaml                      # Default values (update domain/secrets)
-│   ├── .helmignore                      # Ignore rules for chart packaging
-│   └── templates/
-│       ├── _helpers.tpl                 # Shared naming, label, and PostgreSQL helpers
-│       ├── NOTES.txt                    # Post-install instructions
-│       ├── configmap.yaml               # Non-sensitive ZITADEL configuration
-│       ├── secret.yaml                  # Masterkey & DB credentials (when existingSecret is unset)
-│       ├── deployment.yaml              # ZITADEL Core Deployment (PSS restricted)
-│       ├── service.yaml                 # ZITADEL ClusterIP Service (:8080, h2c)
-│       ├── login-configmap.yaml         # SystemAPIUsers config for Login V2
-│       ├── login-key-secret.yaml        # Auto-generated RSA keypair TLS Secret for Login V2
-│       ├── login-deployment.yaml        # ZITADEL Login V2 Deployment (PSS restricted)
-│       ├── login-service.yaml           # ZITADEL Login V2 Service (:3000)
-│       └── httproute.yaml               # Gateway API HTTPRoute for zitadel.joeckr.dev
-├── compose.yml                          # Local Podman Compose preview stack
-├── hk.pkl                               # hk git hooks and checks configuration
-├── mise.toml                            # Mise tools and tasks
+│       ├── dependabot-auto-merge.yml
+│       ├── lint.yml                 # Lints workflows, Ansible, commits, OpenTofu, and shell scripts
+│       ├── security.yml             # Scans for secrets, IaC misconfigs (Trivy), and workflow security
+│       ├── release.yml              # Semantic release + Helm chart & OpenTofu OCI publishing to GHCR
+│       └── test_release.yml         # PR dry-run test for releases, Helm, and OpenTofu packaging
+├── deploy/
+│   ├── helm/
+│   │   ├── Chart.yaml               # Helm chart metadata + oci-postgres dependency
+│   │   ├── Chart.lock               # Locked OCI subchart dependencies
+│   │   ├── values.yaml              # Default configuration values (update domain/secrets)
+│   │   ├── .helmignore              # Ignore rules for chart packaging
+│   │   └── templates/               # Core, Login V2 (SystemAPIUsers RSA keypair), Secret, HTTPRoute
+│   └── tofu/
+│       └── proxmox-lxc/             # Self-contained OCI-publishable OpenTofu module + bundled Ansible
+│           └── ansible/             # Renders Helm chart to a Podman Quadlet .kube unit
+├── docs/
+│   ├── README.md                    # Documentation index
+│   ├── deployment.md                # Multi-target deployment & post-install guides
+│   ├── gitops.md                    # Flux CD, tofu-controller, and External Secrets guide
+│   ├── security.md                  # Hardened PSS restricted, Podman, and LXC security
+│   └── testing.md                   # Validation and testing tiers
+├── scripts/
+│   └── template.sh                  # Helper script placeholder
+├── .trivyignore.yaml                # Scoped Trivy config exceptions (KSV-0109, KSV-0014)
+├── trivy.yaml                       # Trivy configuration referencing .trivyignore.yaml
+├── compose.yml                      # Local ZITADEL + PostgreSQL Podman Compose preview stack
+├── hk.pkl                           # hk git hooks and checks configuration
+├── mise.toml                        # Mise tools and tasks
 └── README.md
 ```
 
 ---
 
-## Prerequisites
-
-1. **Talos Linux Kubernetes cluster** with `kubectl` and `helm` (`>= 3.14`) configured.
-2. **Longhorn** installed with a `longhorn` `StorageClass` (or override `postgres.postgres.storageClass`).
-3. **Traefik (v3+) with Kubernetes Gateway API** enabled and a `Gateway` resource created (defaults expect `name: traefik-gateway` in namespace `gateway`, listener `web`).
-   - Ensure the `Gateway` listener allows routes from the namespace where you install this chart (e.g., `allowedRoutes.namespaces.from: All` or `Selector`).
-   - Traefik v3+ reads `appProtocol: kubernetes.io/h2c` on the ZITADEL Service to forward HTTP/2 / gRPC traffic over cleartext.
-4. **Cloudflare Tunnel (`cloudflared`)** configured to forward your ZITADEL hostname (`zitadel.joeckr.dev`) to your Traefik Kubernetes Gateway service:
-   - In Cloudflare Zero Trust -> **Networks** -> **Tunnels** -> **Public Hostnames**:
-     - **Subdomain / Domain**: `zitadel.joeckr.dev` (replace with your own domain)
-     - **Service**: `http://gateway-traefik.gateway.svc.cluster.local:80` (adjust to match your Traefik service name and namespace)
-     - **Additional application settings -> HTTP Settings**: enable **HTTP2 connection** (`http2Origin: true`) so gRPC streams pass cleanly through Cloudflare Tunnel to Traefik.
-   - Ensure Cloudflare SSL/TLS encryption mode is set to **Full** or **Full (strict)**.
-
----
-
-## Installation
-
-### 1. Create a Namespace
-
-Label the namespace to enforce Kubernetes Pod Security Standards (`restricted`):
-
-```sh
-kubectl create namespace zitadel
-kubectl label namespace zitadel \
-  pod-security.kubernetes.io/enforce=restricted \
-  pod-security.kubernetes.io/enforce-version=latest
-```
-
-### 2. Prepare Secrets (Recommended: Pre-Created Kubernetes Secret)
-
-Using `zitadel.existingSecret` keeps sensitive values out of your Helm values files and Git history. ZITADEL requires a **32-character** masterkey (`openssl rand -hex 16` produces exactly 32 hex characters):
-
-```sh
-# Generate random credentials
-ZITADEL_MASTERKEY=$(openssl rand -hex 16)
-ZITADEL_SESSION_COOKIE_SECRET=$(openssl rand -hex 24)
-POSTGRES_PASSWORD=$(openssl rand -base64 24)
-
-# Create ZITADEL Secret
-kubectl -n zitadel create secret generic zitadel-secrets \
-  --from-literal=ZITADEL_MASTERKEY="${ZITADEL_MASTERKEY}" \
-  --from-literal=ZITADEL_SESSION_COOKIE_SECRET="${ZITADEL_SESSION_COOKIE_SECRET}" \
-  --from-literal=ZITADEL_DATABASE_POSTGRES_USER_PASSWORD="${POSTGRES_PASSWORD}" \
-  --from-literal=ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD="${POSTGRES_PASSWORD}"
-```
-
-### 3. Create a Values Override File
-
-Create a local `my-values.yaml` (do not commit secrets to Git). Update the domain, Gateway `parentRefs`, and PostgreSQL password to match your secret:
-
-```yaml
-zitadel:
-  # Update this to your own domain!
-  externalDomain: "zitadel.joeckr.dev"
-  existingSecret: "zitadel-secrets"
-
-httpRoute:
-  enabled: true
-  parentRefs:
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: traefik-gateway
-      namespace: gateway
-      sectionName: web
-  hostnames:
-    - "zitadel.joeckr.dev"
-
-postgres:
-  enabled: true
-  postgres:
-    storageClass: "longhorn"
-    storageSize: 5Gi
-    # Must match POSTGRES_PASSWORD in zitadel-secrets
-    password: "<your-postgres-password>"
-```
-
-### 4. Deploy with Helm
-
-Build dependencies and install from the local repository:
-
-```sh
-mise run helm-d
-helm upgrade --install zitadel chart/ \
-  --namespace zitadel \
-  --values my-values.yaml
-```
-
-Or install directly from the published OCI chart on GHCR:
-
-```sh
-helm upgrade --install zitadel oci://ghcr.io/joeckr/charts/lab-zitadel \
-  --namespace zitadel \
-  --values my-values.yaml
-```
-
-### 5. Verify the Deployment
-
-```sh
-# Check pods, PVCs, and HTTPRoute
-kubectl -n zitadel get pods,pvc,httproute
-
-# Check ZITADEL logs
-kubectl -n zitadel logs -l app.kubernetes.io/name=lab-zitadel,app.kubernetes.io/component=server -f
-
-# Check PostgreSQL logs
-kubectl -n zitadel logs -l app=zitadel-pg -f
-```
-
----
-
-## Post-Install Setup
-
-1. **Initial Console Login**:
-   - Open `https://<your-domain>/ui/console` (or port-forward with `kubectl -n zitadel port-forward svc/zitadel-lab-zitadel 8080:8080`).
-   - Sign in with the default admin user `zitadel-admin@zitadel.<your-domain>` and password `Password1!` (unless overridden via `zitadel.firstInstance.*`).
-   - ZITADEL will immediately prompt you to change the initial admin password.
-
-2. **Login V2 Authentication**:
-   - Login V2 is enabled and auto-bootstrapped out of the box. Helm generates a persistent self-signed RSA keypair (`kubernetes.io/tls` Secret) on first install, mounts `tls.crt` into ZITADEL Core as a `SystemAPIUser` (`login-client`), and mounts `tls.key` into `zitadel-login` for Private Key JWT authentication.
-   - To supply your own RSA keypair (e.g., via `cert-manager`), set `login.existingKeySecret` to the name of your `kubernetes.io/tls` Secret.
-
----
-
-## Key Configuration Values
-
-| Parameter | Default | Description |
-|---|---|---|
-| `zitadel.image.repository` | `ghcr.io/zitadel/zitadel` | ZITADEL Core container image |
-| `zitadel.image.tag` | `"v4.20.4"` | ZITADEL Core image tag |
-| `zitadel.externalDomain` | `"zitadel.joeckr.dev"` | Public ZITADEL hostname (**update for your domain**) |
-| `zitadel.externalPort` | `443` | Public external port |
-| `zitadel.externalSecure` | `true` | Advertise HTTPS external URLs |
-| `zitadel.tlsMode` | `"external"` | Internal TLS mode (`external` serves `h2c` for Traefik) |
-| `zitadel.masterkey` | placeholder (32 chars) | 32-character encryption masterkey |
-| `zitadel.existingSecret` | `""` | Pre-existing Kubernetes Secret name (skips creating Secret) |
-| `zitadel.loginV2Required` | `true` | Enforce standalone Login V2 UI |
-| `login.enabled` | `true` | Deploy `ghcr.io/zitadel/zitadel-login` Deployment & Service |
-| `login.basePath` | `"/ui/v2/login"` | Path prefix routed to the Login V2 container |
-| `login.systemUserId` | `"login-client"` | Lowercase `SystemAPIUser` ID for Login V2 |
-| `login.existingKeySecret` | `""` | Pre-existing `kubernetes.io/tls` RSA keypair Secret (auto-generated if empty) |
-| `login.sessionCookieSecret` | placeholder (32 chars) | Session cookie signing secret (`>= 32` chars) |
-| `service.appProtocol` | `"kubernetes.io/h2c"` | Tells Traefik Gateway API to use HTTP/2 cleartext (`h2c`) |
-| `httpRoute.enabled` | `true` | Create Gateway API `HTTPRoute` |
-| `httpRoute.parentRefs` | `gateway/traefik-gateway` (`web`) | Target Traefik Kubernetes `Gateway` reference |
-| `httpRoute.hostnames` | `["zitadel.joeckr.dev"]` | Hostnames matched by the `HTTPRoute` |
-| `postgres.enabled` | `true` | Deploy embedded `oci-postgres` subchart |
-| `postgres.postgres.image` | `ghcr.io/joeckr/postgres` | Rootless PostgreSQL image |
-| `postgres.postgres.tag` | `"18"` | PostgreSQL major version tag |
-| `postgres.postgres.storageClass` | `"longhorn"` | StorageClass for PostgreSQL PVC |
-| `postgres.postgres.storageSize` | `5Gi` | Storage size for PostgreSQL PVC |
-
-See [`chart/values.yaml`](chart/values.yaml) for the complete list of configurable options.
-
----
-
-## Security & Hardened Pod Architecture (Kubernetes PSS `restricted`)
-
-All pods in this chart comply with the Kubernetes **Pod Security Standards `restricted`** profile out of the box on Talos Linux:
-
-| Security Dimension | Restricted PSS Requirement | Implementation in This Chart |
-|---|---|---|
-| **Workload Execution** | Non-root UID (`runAsNonRoot: true`) | ZITADEL (`1000:1000`), Login V2 (`1001:1001`), `oci-postgres` (rootless, `fsGroup: 1031`) |
-| **Root Filesystem** | Hardened per workload | `readOnlyRootFilesystem: true` on ZITADEL Core (with `/tmp` `emptyDir`) |
-| **Capabilities** | Must drop `ALL` capabilities | `capabilities.drop: ["ALL"]` on all containers |
-| **Privilege Escalation** | Prohibited | `allowPrivilegeEscalation: false` |
-| **Seccomp Profile** | `RuntimeDefault` or `Localhost` | `seccompProfile: { type: RuntimeDefault }` |
-| **Service Account Token** | Disabled unless required | `automountServiceAccountToken: false` |
-| **Port Binding** | Unprivileged (> 1024) | ZITADEL `8080`, Login V2 `3000`, PostgreSQL `5432` |
-| **Routing Layer** | Kubernetes Gateway API | `gateway.networking.k8s.io/v1` `HTTPRoute` (`h2c` backend) |
-
----
-
-## Local Preview (`compose.yml`)
-
-You can preview ZITADEL + PostgreSQL locally before deploying to your cluster:
-
-```sh
-# Start PostgreSQL and ZITADEL
-mise run compose
-# or: podman compose up -d
-
-# Tail logs
-mise run logs
-
-# Stop and remove containers
-mise run down
-```
-
-- **ZITADEL Console**: [http://localhost:8080/ui/console](http://localhost:8080/ui/console)
-- **Default Local Credentials**: `zitadel-admin@zitadel.localhost` / `Password1!`
-
----
-
-## Local Development & Tasks
+## Quick Start & Tasks
 
 ### Setup
 
@@ -297,16 +118,31 @@ Run tasks with `mise run <task>`:
 
 | Task | Description | Command |
 |---|---|---|
-| `install` | Install tools and set up git hooks | `hk install --mise` |
+| `install` | Install tools, set up git hooks, and apply GitHub repo settings | `hk install --mise` (depends on `repo-settings`) |
+| `repo-settings` | Enable delete-branch-on-merge, security alerts, and branch ruleset via `gh` | `gh repo edit ...` |
 | `hk` (or `check`) | Run all linters and hook checks | `hk check --all` |
 | `compose` | Start local ZITADEL + PostgreSQL preview stack | `podman compose up -d` |
 | `down` | Stop local Podman Compose stack | `podman compose down` |
 | `logs` | View Podman Compose logs | `podman compose logs -f` |
-| `helm-d` | Build Helm chart dependencies | `helm dependency build chart/` |
-| `helm-l` | Lint Helm chart | `helm lint chart/` |
-| `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test chart/ > rendered.yaml` |
-| `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test chart/` |
+| `play` | Test Helm chart manifests locally with Podman Play Kube | `podman play kube rendered.yaml --publish-all` |
+| `play-d` | Stop and remove Podman Play Kube pods | `podman play kube rendered.yaml --down` |
+| `helm-d` | Build Helm chart dependencies | `helm dependency build deploy/helm/` |
+| `helm-l` | Lint Helm chart | `helm lint deploy/helm/` |
+| `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
+| `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
 | `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
+| `tofu-init` | Initialize OpenTofu for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc init` |
+| `tofu-fmt` | Format OpenTofu files | `tofu -chdir=deploy/tofu/proxmox-lxc fmt -recursive` |
+| `tofu-validate` | Validate OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc validate` |
+| `tofu-plan` | Plan OpenTofu changes for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc plan` |
+| `tofu-apply` | Apply OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc apply` |
+| `tofu-destroy` | Destroy OpenTofu resources for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc destroy` |
+| `tofu-test` | One-command Proxmox LXC test deploy using `terraform.tfvars` and `~/.ssh/proxmox_lab` | `tofu init && tofu apply` |
+| `tofu-test-d` | Destroy the Proxmox LXC created by `tofu-test` | `tofu destroy` |
+| `tofu-docs` | Regenerate OpenTofu module README with `terraform-docs` | `terraform-docs markdown table ... deploy/tofu/proxmox-lxc` |
+| `ansible-check` | Dry-run bundled Ansible playbook for Quadlet deployment | `ansible-playbook --check --diff -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `ansible-deploy` | Deploy Quadlet units to target hosts with bundled Ansible | `ansible-playbook -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 --skip-dirs deploy/helm/charts deploy` |
 | `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
 
 ---
@@ -314,12 +150,12 @@ Run tasks with `mise run <task>`:
 ## Conventional Commits & Releases
 
 Commits must follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
-- `feat: add new feature` -> Triggers a **minor** release (e.g., `v0.1.0` -> `v0.2.0`).
-- `fix: resolve issue` -> Triggers a **patch** release (e.g., `v0.1.0` -> `v0.1.1`).
+- `feat: add new feature` -> Triggers a **minor** release (e.g., `v0.2.3` -> `v0.3.0`).
+- `fix: resolve issue` -> Triggers a **patch** release (e.g., `v0.2.3` -> `v0.2.4`).
 - `feat!: breaking change` -> Triggers a **major** release.
 - `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> Maintenance changes (no release bump).
 
-Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `chart/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes the Helm chart to GHCR.
+Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes both the Helm chart and the OpenTofu Proxmox LXC module to GHCR.
 
 ## Support
 
