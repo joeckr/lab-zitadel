@@ -16,9 +16,9 @@ spec:
       labels:
         {{- include "lab-zitadel.labels" . | nindent 8 }}
         {{- include "lab-zitadel.loginSelectorLabels" . | nindent 8 }}
-      {{- if or (and .Values.zitadel.secretCreate (not .Values.zitadel.existingSecret)) .Values.zitadel.podAnnotations }}
+      {{- if or (and .Values.secret.create (not .Values.secret.existingSecret)) .Values.zitadel.podAnnotations }}
       annotations:
-        {{- if and .Values.zitadel.secretCreate (not .Values.zitadel.existingSecret) }}
+        {{- if and .Values.secret.create (not .Values.secret.existingSecret) }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.zitadel.podAnnotations }}

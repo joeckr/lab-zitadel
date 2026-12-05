@@ -1,0 +1,15 @@
+misconfigurations:
+  - id: KSV-0109
+    paths:
+      - helm/templates/configmap.yaml
+      - deploy/helm/templates/configmap.yaml
+    statement: >-
+      False positive: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED is a
+      boolean configuration flag, not a secret.
+  - id: KSV-0014
+    paths:
+      - helm/templates/login-deployment.yaml
+      - deploy/helm/templates/login-deployment.yaml
+    statement: >-
+      ZITADEL Login V2 runs a Next.js runtime that writes runtime and cache files
+      to its application directory, so readOnlyRootFilesystem must remain false.
