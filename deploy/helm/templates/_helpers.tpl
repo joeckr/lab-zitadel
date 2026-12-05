@@ -62,8 +62,8 @@ app.kubernetes.io/component: login
 Secret name for ZITADEL credentials
 */}}
 {{- define "lab-zitadel.secretName" -}}
-{{- if .Values.zitadel.existingSecret }}
-{{- .Values.zitadel.existingSecret }}
+{{- if .Values.secret.existingSecret }}
+{{- .Values.secret.existingSecret }}
 {{- else }}
 {{- printf "%s-secret" (include "lab-zitadel.fullname" .) }}
 {{- end }}

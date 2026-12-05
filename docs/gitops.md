@@ -25,7 +25,7 @@ Create `ExternalSecret` resources in your Flux cluster repo to materialize Kuber
 1. **Proxmox API token** (`proxmox-credentials`) — contains key `proxmox_api_token` (or `PROXMOX_VE_API_TOKEN`).
 2. **SSH private key** (`zitadel-ssh-key`) — contains key `id_ed25519` (mounted as a file into the `tofu-controller` runner pod).
 3. **ZITADEL secrets**:
-   - **Kubernetes (`zitadel-secrets`)** — referenced directly via `zitadel.existingSecret: zitadel-secrets` (keys: `ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD`, `ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD`) and `postgres.secret.existingSecret` (key: `POSTGRES_PASSWORD`).
+   - **Kubernetes (`zitadel-secrets`)** — referenced directly via `secret.existingSecret: zitadel-secrets` (keys: `ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD`, `ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD`) and `postgres.secret.existingSecret` (key: `POSTGRES_PASSWORD`).
    - **Proxmox LXC (`zitadel-tofu-secrets`)** — passed to OpenTofu as a JSON-encoded map in key `app_secrets` so Ansible maps `ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `POSTGRES_PASSWORD`, and optional `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD` into the Helm values rendered into `/etc/containers/systemd/zitadel.yaml` (`0600`, `no_log: true`).
 
 Example `ExternalSecret` for `app_secrets` (JSON map for `tofu-controller` `varsFrom`):
@@ -167,7 +167,8 @@ spec:
   values:
     zitadel:
       externalDomain: "zitadel.joeckr.dev"
-      secretCreate: false
+    secret:
+      create: false
       existingSecret: zitadel-secrets
     httpRoute:
       enabled: true

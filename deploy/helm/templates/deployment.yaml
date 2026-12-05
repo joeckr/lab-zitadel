@@ -17,7 +17,7 @@ spec:
         {{- include "lab-zitadel.selectorLabels" . | nindent 8 }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
-        {{- if and .Values.zitadel.secretCreate (not .Values.zitadel.existingSecret) }}
+        {{- if and .Values.secret.create (not .Values.secret.existingSecret) }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
         {{- if .Values.login.enabled }}

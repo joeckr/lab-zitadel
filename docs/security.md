@@ -19,7 +19,7 @@ All pods in [`deploy/helm/`](../deploy/helm/) (ZITADEL Core, ZITADEL Login V2, a
 | **Port Binding** | Unprivileged (> 1024) | ZITADEL Core `8080`, Login V2 `3000`, PostgreSQL `5432` |
 | **Routing & Transport** | Kubernetes Gateway API + `h2c` | `gateway.networking.k8s.io/v1` `HTTPRoute` with `appProtocol: kubernetes.io/h2c` behind Cloudflare Edge TLS |
 | **Login V2 Authentication** | Private Key JWT | Auto-generated RSA keypair (`kubernetes.io/tls` Secret, or user-supplied via `login.existingKeySecret`) mounted read-only into Core (`tls.crt`) and Login V2 (`tls.key`) |
-| **Secrets Management** | No credentials in Git | Supports `zitadel.existingSecret`, `postgres.secret.existingSecret`, and External Secrets Operator (ESO) |
+| **Secrets Management** | No credentials in Git | Supports `secret.existingSecret`, `postgres.secret.existingSecret`, and External Secrets Operator (ESO) |
 
 ---
 

@@ -68,7 +68,7 @@ kubectl label namespace zitadel \
 
 ### Step 2: Prepare Secrets (Recommended: Pre-Created Kubernetes Secret)
 
-Using `zitadel.existingSecret` keeps sensitive values out of Helm values files and Git history. ZITADEL requires a **32-character** masterkey (`openssl rand -hex 16` produces exactly 32 hex characters):
+Using `secret.existingSecret` keeps sensitive values out of Helm values files and Git history. ZITADEL requires a **32-character** masterkey (`openssl rand -hex 16` produces exactly 32 hex characters):
 
 ```sh
 # Generate random credentials
@@ -92,6 +92,9 @@ Create a local `my-values.yaml` (do not commit secrets to Git). Update the domai
 zitadel:
   # Update this to your own domain!
   externalDomain: "zitadel.joeckr.dev"
+
+secret:
+  create: false
   existingSecret: "zitadel-secrets"
 
 httpRoute:
@@ -159,15 +162,16 @@ helm upgrade --install zitadel oci://ghcr.io/joeckr/charts/lab-zitadel \
 | `zitadel.externalPort` | `443` | Public external port |
 | `zitadel.externalSecure` | `true` | Advertise HTTPS external URLs |
 | `zitadel.tlsMode` | `"external"` | Internal TLS mode (`external` serves `h2c` for Traefik) |
-| `zitadel.masterkey` | placeholder (32 chars) | 32-character encryption masterkey |
-| `zitadel.existingSecret` | `""` | Pre-existing Kubernetes Secret name (skips creating Secret) |
+| `secret.create` | `true` | Create a Kubernetes Secret from `secret.data` when `secret.existingSecret` is empty |
+| `secret.existingSecret` | `""` | Pre-existing Kubernetes Secret name (skips creating Secret) |
+| `secret.data.ZITADEL_MASTERKEY` | placeholder (32 chars) | 32-character encryption masterkey |
+| `secret.data.ZITADEL_SESSION_COOKIE_SECRET` | placeholder (32 chars) | Login V2 session cookie signing secret (`>= 32` chars) |
 | `zitadel.loginV2Required` | `true` | Enforce standalone Login V2 UI |
 | `login.enabled` | `true` | Deploy `ghcr.io/zitadel/zitadel-login` Deployment & Service |
 | `login.image.tag` | `"v4.21.0"` | ZITADEL Login V2 image tag |
 | `login.basePath` | `"/ui/v2/login"` | Path prefix routed to the Login V2 container |
 | `login.systemUserId` | `"login-client"` | Lowercase `SystemAPIUser` ID for Login V2 |
 | `login.existingKeySecret` | `""` | Pre-existing `kubernetes.io/tls` RSA keypair Secret (auto-generated if empty) |
-| `login.sessionCookieSecret` | placeholder (32 chars) | Session cookie signing secret (`>= 32` chars) |
 | `service.appProtocol` | `"kubernetes.io/h2c"` | Tells Traefik Gateway API to use HTTP/2 cleartext (`h2c`) |
 | `httpRoute.enabled` | `true` | Create Gateway API `HTTPRoute` |
 | `httpRoute.parentRefs` | `gateway/traefik-gateway` (`web`) | Target Traefik Kubernetes `Gateway` reference |

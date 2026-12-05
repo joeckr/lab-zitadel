@@ -19,19 +19,12 @@ zitadel:
   # - "disabled": serves cleartext HTTP/2 (h2c) for local/non-TLS setups
   tlsMode: "external"
 
-  # 32-character masterkey used by ZITADEL to encrypt sensitive database fields.
-  # Set secretCreate: false or provide existingSecret to manage credentials externally (e.g., External Secrets Operator).
-  secretCreate: true
-  masterkey: "changeme-32-character-masterkey!"  # betterleaks:allow
-  existingSecret: ""
   podAnnotations: {}
 
   # Optional initial instance bootstrap settings (applied only on first initialization)
   firstInstance:
     orgName: "ZITADEL"
     adminUsername: "zitadel-admin"
-    # Leave empty to use ZITADEL's built-in initial password (Password1!) with forced reset
-    adminPassword: ""
     adminPasswordChangeRequired: true
 
   # Require standalone Login V2 UI (ghcr.io/zitadel/zitadel-login).
@@ -98,10 +91,6 @@ login:
   # If empty, Helm auto-generates and persists a self-signed RSA keypair Secret.
   existingKeySecret: ""
 
-  # Secret (>= 32 chars) used by Login V2 to sign browser session cookies.
-  # When zitadel.existingSecret is set, provide ZITADEL_SESSION_COOKIE_SECRET in that Secret instead.
-  sessionCookieSecret: "changeme-32-character-cookie-sec"  # betterleaks:allow
-
   extraEnv: {}
 
   resources:
@@ -127,6 +116,20 @@ login:
     capabilities:
       drop:
         - ALL
+
+# Standardized secret management for ZITADEL Core and Login V2.
+# Set secret.create: false and provide secret.existingSecret when managing secrets externally (e.g., ESO).
+# Required keys in secret.existingSecret:
+#   ZITADEL_MASTERKEY (32 chars), ZITADEL_DATABASE_POSTGRES_USER_PASSWORD,
+#   ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD, ZITADEL_SESSION_COOKIE_SECRET (>= 32 chars when login.enabled)
+# Optional key: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
+secret:
+  create: true
+  existingSecret: ""
+  data:
+    ZITADEL_MASTERKEY: "changeme-32-character-masterkey!"  # betterleaks:allow
+    ZITADEL_SESSION_COOKIE_SECRET: "changeme-32-character-cookie-sec"  # betterleaks:allow
+    # ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ""
 
 service:
   type: ClusterIP
