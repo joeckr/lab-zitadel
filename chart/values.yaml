@@ -2,7 +2,7 @@
 zitadel:
   image:
     repository: ghcr.io/zitadel/zitadel
-    tag: "v4.21.0"
+    tag: "v4.22.0"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
