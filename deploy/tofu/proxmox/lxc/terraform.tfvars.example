@@ -13,5 +13,5 @@ ipv4_address     = "dhcp"
 
 # Local chart test defaults (for published OCI usage, set helm_chart_ref to oci://ghcr.io/joeckr/charts/lab-zitadel)
 enable_ansible = true
-helm_chart_ref = "../../helm"
+helm_chart_ref = "../../../helm"
 publish_ports  = ["8080:8080", "3000:3000"]

@@ -41,14 +41,16 @@ PostgreSQL Service (zitadel-pg:5432) ──▶ Rootless PostgreSQL Pod (Longhorn
 - **Multi-Target Deployments (`deploy/`)**:
   - **Helm Chart (`deploy/helm/`)**: Single source of truth for the ZITADEL workload — deploys **ZITADEL v4 Core** (`ghcr.io/zitadel/zitadel:v4.21.0`, `start-from-init --masterkeyFromEnv --tlsMode external`), **Login V2 UI** (`ghcr.io/zitadel/zitadel-login:v4.21.0`, auto-bootstrapped with a `SystemAPIUsers` RSA keypair `kubernetes.io/tls` Secret), and embedded rootless **PostgreSQL** (`oci://ghcr.io/joeckr/charts` `postgres` `0.4.0` / `ghcr.io/joeckr/postgres`, or external PostgreSQL via `externalPostgres.*`).
   - **Traefik Kubernetes Gateway API (`HTTPRoute` + `h2c`)**: Configures `appProtocol: kubernetes.io/h2c` on the ZITADEL Service so Traefik speaks cleartext HTTP/2 / gRPC behind Cloudflare Edge TLS, and routes `/ui/v2/login` automatically to Login V2.
-  - **OpenTofu — Proxmox LXC (`deploy/tofu/proxmox-lxc/`)**: Self-contained, OCI-publishable module provisioning an unprivileged Proxmox VE LXC (`2 vCPU / 2048 MiB RAM / 16 GiB disk`) via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox-lxc/ansible/`) rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit exposing `:8080` (Core) and `:3000` (Login V2).
+  - **OpenTofu (`deploy/tofu/{env}/{target}/`)**: Self-contained, OCI-publishable modules:
+    - `deploy/tofu/proxmox/lxc/` — Unprivileged Proxmox VE LXC (`2 vCPU / 2048 MiB RAM / 16 GiB disk`) via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox/lxc/ansible/`) rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit exposing `:8080` (Core) and `:3000` (Login V2).
+    - `deploy/tofu/proxmox/oci/` — Experimental Proxmox VE 9.1+ native OCI-to-LXC (`proxmox_oci_image`, no Ansible/Podman; single ZITADEL container image requiring external PostgreSQL).
 - **Hardened for Talos Linux & PSS `restricted`**:
   - `runAsNonRoot: true`, `readOnlyRootFilesystem: true` (Core), `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`, `automountServiceAccountToken: false`, and control-plane/master tolerations.
   - Supports pre-created Kubernetes Secrets (`secret.existingSecret`) and External Secrets Operator (ESO) to keep the 32-character masterkey, session cookie secret, and PostgreSQL credentials out of Git.
 - **Local Preview (`compose.yml`)**:
   - Spin up ZITADEL Core + rootless PostgreSQL locally on `http://localhost:8080/ui/console` in seconds without requiring a cluster or hypervisor.
 - **Environment, Tooling & CI (`mise`, `hk`, `.github/workflows/`)**:
-  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.0`) workflows for linting (`actionlint`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing both the Helm chart and OpenTofu Proxmox LXC module to GHCR.
+  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.1`) workflows for linting (`actionlint`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing the Helm chart and OpenTofu Proxmox modules (`proxmox/lxc`, `proxmox/oci`) to GHCR.
 
 ---
 
@@ -70,7 +72,6 @@ Extended guides live under [`docs/`](docs/README.md):
 ├── .github/
 │   ├── dependabot.yml
 │   └── workflows/
-│       ├── dependabot-auto-merge.yml
 │       ├── lint.yml                 # Lints workflows, Ansible, commits, OpenTofu, and shell scripts
 │       ├── security.yml             # Scans for secrets, IaC misconfigs (Trivy), and workflow security
 │       ├── release.yml              # Semantic release + Helm chart & OpenTofu OCI publishing to GHCR
@@ -83,8 +84,10 @@ Extended guides live under [`docs/`](docs/README.md):
 │   │   ├── .helmignore              # Ignore rules for chart packaging
 │   │   └── templates/               # Core, Login V2 (SystemAPIUsers RSA keypair), Secret, HTTPRoute
 │   └── tofu/
-│       └── proxmox-lxc/             # Self-contained OCI-publishable OpenTofu module + bundled Ansible
-│           └── ansible/             # Renders Helm chart to a Podman Quadlet .kube unit
+│       └── proxmox/
+│           ├── lxc/                 # Self-contained OCI-publishable Proxmox LXC module + bundled Ansible
+│           │   └── ansible/         # Renders Helm chart to a Podman Quadlet .kube unit
+│           └── oci/                 # Experimental Proxmox VE 9.1+ native OCI-to-LXC module
 ├── docs/
 │   ├── README.md                    # Documentation index
 │   ├── deployment.md                # Multi-target deployment & post-install guides
@@ -131,17 +134,17 @@ Run tasks with `mise run <task>`:
 | `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
 | `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
 | `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
-| `tofu-init` | Initialize OpenTofu for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc init` |
-| `tofu-fmt` | Format OpenTofu files | `tofu -chdir=deploy/tofu/proxmox-lxc fmt -recursive` |
-| `tofu-validate` | Validate OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc validate` |
-| `tofu-plan` | Plan OpenTofu changes for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc plan` |
-| `tofu-apply` | Apply OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc apply` |
-| `tofu-destroy` | Destroy OpenTofu resources for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc destroy` |
-| `tofu-test` | One-command Proxmox LXC test deploy using `terraform.tfvars` and `~/.proxmox/.env`, `~/.ssh/proxmox_lab` | `tofu init && tofu apply` |
-| `tofu-test-d` | Destroy the Proxmox LXC created by `tofu-test` | `tofu destroy` |
-| `tofu-docs` | Regenerate OpenTofu module README with `terraform-docs` | `terraform-docs markdown table ... deploy/tofu/proxmox-lxc` |
-| `ansible-check` | Dry-run bundled Ansible playbook for Quadlet deployment | `ansible-playbook --check --diff -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
-| `ansible-deploy` | Deploy Quadlet units to target hosts with bundled Ansible | `ansible-playbook -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `tofu-init [target]` | Initialize OpenTofu for a target (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> init` |
+| `tofu-fmt` | Format all OpenTofu files under `deploy/tofu/` | `tofu fmt -recursive deploy/tofu` |
+| `tofu-validate [target]` | Validate OpenTofu config (target or all targets) | `tofu -chdir=deploy/tofu/<target> validate` |
+| `tofu-plan [target]` | Plan OpenTofu changes (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> plan` |
+| `tofu-apply [target]` | Apply OpenTofu config (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> apply` |
+| `tofu-destroy [target]` | Destroy OpenTofu resources (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> destroy` |
+| `tofu-test [target]` | One-command test deploy using `terraform.tfvars` & `~/.ssh/proxmox_lab` | `tofu init && tofu apply` (default: `proxmox/lxc`) |
+| `tofu-test-d [target]` | Destroy test deployment for a target | `tofu destroy` (default: `proxmox/lxc`) |
+| `tofu-docs [target]` | Regenerate OpenTofu README docs (target or all targets) | `terraform-docs markdown table ...` |
+| `ansible-check [target]` | Dry-run bundled Ansible playbook (default: `proxmox/lxc`) | `ansible-playbook --check --diff ...` |
+| `ansible-deploy [target]` | Deploy Quadlet units with bundled Ansible (default: `proxmox/lxc`) | `ansible-playbook ...` |
 | `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 --skip-dirs deploy/helm/charts deploy` |
 | `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
 
@@ -155,7 +158,7 @@ Commits must follow the [Conventional Commits](https://www.conventionalcommits.o
 - `feat!: breaking change` -> Triggers a **major** release.
 - `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> Maintenance changes (no release bump).
 
-Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes both the Helm chart and the OpenTofu Proxmox LXC module to GHCR.
+Upon merging to `main`, the `release.yml` workflow automatically computes the next version, updates `version` and `appVersion` in `deploy/helm/Chart.yaml`, creates a Git tag, publishes a GitHub Release, and packages and pushes the Helm chart and OpenTofu Proxmox modules (`proxmox/lxc` and `proxmox/oci`) to GHCR.
 
 ## Support
 

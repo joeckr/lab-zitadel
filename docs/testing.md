@@ -124,7 +124,7 @@ helm uninstall zitadel --namespace zitadel
 
 ---
 
-## OpenTofu, Ansible, and Security Validation
+## OpenTofu, Ansible, and Security Validation (`deploy/tofu/proxmox/lxc/`, `deploy/tofu/proxmox/oci/`)
 
 Before committing or applying infrastructure changes to Proxmox VE:
 

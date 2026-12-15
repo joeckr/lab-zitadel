@@ -12,7 +12,8 @@
 |---|---|---|
 | **Podman / Docker Compose** | [`compose.yml`](../compose.yml) | Local workstation / container runtime (ZITADEL Core + PostgreSQL) |
 | **Helm Chart** | [`deploy/helm/`](../deploy/helm/) | Kubernetes clusters (Talos Linux + Traefik Gateway API `h2c` + Longhorn) and OCI chart source for Quadlet `.kube` |
-| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox-lxc/`](../deploy/tofu/proxmox-lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu (Proxmox Native OCI)** | [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) | Experimental Proxmox VE 9.1+ native OCI-to-LXC (no Ansible/Podman; single ZITADEL container image) |
 
 ---
 
@@ -187,15 +188,15 @@ See [`deploy/helm/values.yaml`](../deploy/helm/values.yaml) for the complete lis
 
 ## 3. Proxmox VE LXC via OpenTofu + Ansible + Quadlet `.kube`
 
-Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox-lxc/ansible/playbook.yml`](../deploy/tofu/proxmox-lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lab-zitadel`).
+Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/lab-zitadel`).
 
-It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/lab-zitadel` or `../../helm` locally, automatically running `helm dependency build` for local paths) on the control node with `httpRoute.enabled=false`, maps `app_secrets` (`ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `POSTGRES_PASSWORD`, and optional `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD`) into Helm values, and deploys the rendered manifest as a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/zitadel.kube` + `0600` `/etc/containers/systemd/zitadel.yaml`) publishing both ZITADEL Core (`8080:8080`) and Login V2 UI (`3000:3000`).
+It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/lab-zitadel` or `../../../helm` locally, automatically running `helm dependency build` for local paths) on the control node with `httpRoute.enabled=false`, maps `app_secrets` (`ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `POSTGRES_PASSWORD`, and optional `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD`) into Helm values, and deploys the rendered manifest as a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/zitadel.kube` + `0600` `/etc/containers/systemd/zitadel.yaml`) publishing both ZITADEL Core (`8080:8080`) and Login V2 UI (`3000:3000`).
 
-[`deploy/tofu/proxmox-lxc/`](../deploy/tofu/proxmox-lxc/) provisions the unprivileged Proxmox LXC (default: 2 vCPU, 2048 MiB RAM, 1024 MiB swap, 16 GiB disk) and invokes the Ansible playbook automatically via the `ansible/ansible` provider:
+[`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) provisions the unprivileged Proxmox LXC (default: 2 vCPU, 2048 MiB RAM, 1024 MiB swap, 16 GiB disk) and invokes the Ansible playbook automatically via the `ansible/ansible` provider:
 
 ```sh
 # 1. Copy example variables and customize
-cp deploy/tofu/proxmox-lxc/terraform.tfvars.example deploy/tofu/proxmox-lxc/terraform.tfvars
+cp deploy/tofu/proxmox/lxc/terraform.tfvars.example deploy/tofu/proxmox/lxc/terraform.tfvars
 
 # 2. Export Proxmox API credentials
 export PROXMOX_VE_API_TOKEN="user@pam!token-id=token-secret"
@@ -213,9 +214,11 @@ mise run tofu-destroy
 You can also run the bundled Ansible playbook standalone against any existing Linux host or LXC:
 
 ```sh
-cp deploy/tofu/proxmox-lxc/ansible/inventory.example.yml deploy/tofu/proxmox-lxc/ansible/inventory.yml
+cp deploy/tofu/proxmox/lxc/ansible/inventory.example.yml deploy/tofu/proxmox/lxc/ansible/inventory.yml
 mise run ansible-check
 mise run ansible-deploy
 ```
+
+An experimental native OCI-to-LXC target is also available at [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) (published to `oci://ghcr.io/joeckr/tofu/proxmox/oci/lab-zitadel`) for running the single ZITADEL container image directly on Proxmox VE 9.1+ with an external PostgreSQL database (`mise run tofu-test proxmox/oci`).
 
 See [`docs/gitops.md`](gitops.md) for running both Helm and OpenTofu/Ansible under Flux CD with External Secrets Operator.
