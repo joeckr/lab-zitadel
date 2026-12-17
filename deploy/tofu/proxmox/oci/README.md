@@ -2,8 +2,8 @@
 
 Self-contained, OCI-publishable OpenTofu module for running the single ZITADEL OCI container image directly as an unprivileged Proxmox VE 9.1+ LXC container using `proxmox_oci_image` and `proxmox_virtual_environment_container` via the [`bpg/proxmox`](https://registry.terraform.io/providers/bpg/proxmox/latest/docs) provider.
 
-> [!NOTE]
-> Native OCI-to-LXC support in Proxmox VE 9.1+ is still maturing. Unlike [`proxmox/lxc`](../lxc/), this experimental target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs only the single ZITADEL container image directly on Proxmox VE 9.1+, which requires an external PostgreSQL database and ZITADEL configuration supplied via `environment_variables` / `app_secrets`. For the full ZITADEL Core + Login V2 + PostgreSQL Podman Quadlet stack, prefer [`proxmox/lxc`](../lxc/).
+> [!WARNING]
+> **Experimental / May Be Untested:** Native OCI-to-LXC is a new deployment capability released in Proxmox VE 9.1+ and is **not guaranteed to work** — this target is experimental, may be untested, and is included for experimentation. Unlike [`proxmox/lxc`](../lxc/), this experimental target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs only the single ZITADEL container image directly on Proxmox VE 9.1+, which requires an external PostgreSQL database and ZITADEL configuration supplied via `environment_variables` / `app_secrets`. For the full ZITADEL Core + Login V2 + PostgreSQL Podman Quadlet stack, prefer [`proxmox/lxc`](../lxc/).
 
 ## Prerequisites
 

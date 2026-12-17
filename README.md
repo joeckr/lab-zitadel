@@ -44,6 +44,7 @@ PostgreSQL Service (zitadel-pg:5432) ──▶ Rootless PostgreSQL Pod (Longhorn
   - **OpenTofu (`deploy/tofu/{env}/{target}/`)**: Self-contained, OCI-publishable modules:
     - `deploy/tofu/proxmox/lxc/` — Unprivileged Proxmox VE LXC (`2 vCPU / 2048 MiB RAM / 16 GiB disk`) via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox/lxc/ansible/`) rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit exposing `:8080` (Core) and `:3000` (Login V2).
     - `deploy/tofu/proxmox/oci/` — Experimental Proxmox VE 9.1+ native OCI-to-LXC (`proxmox_oci_image`, no Ansible/Podman; single ZITADEL container image requiring external PostgreSQL).
+    - *Note: Proxmox LXC and OCI deployments may be untested. LXC renders `deploy/helm/` into Podman Quadlets and may require tweaking if chart changes are not Quadlet-compatible; Proxmox VE 9.1+ native OCI-to-LXC is experimental and not guaranteed to work.*
 - **Hardened for Talos Linux & PSS `restricted`**:
   - `runAsNonRoot: true`, `readOnlyRootFilesystem: true` (Core), `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`, `automountServiceAccountToken: false`, and control-plane/master tolerations.
   - Supports pre-created Kubernetes Secrets (`secret.existingSecret`) and External Secrets Operator (ESO) to keep the 32-character masterkey, session cookie secret, and PostgreSQL credentials out of Git.

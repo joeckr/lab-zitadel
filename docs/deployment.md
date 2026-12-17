@@ -188,6 +188,11 @@ See [`deploy/helm/values.yaml`](../deploy/helm/values.yaml) for the complete lis
 
 ## 3. Proxmox VE LXC via OpenTofu + Ansible + Quadlet `.kube`
 
+> [!WARNING]
+> **Proxmox LXC & OCI Deployments May Be Untested:**
+> - **Proxmox LXC (`deploy/tofu/proxmox/lxc/`)** renders `deploy/helm/` into a Podman Quadlet `.kube` unit inside an LXC. If changes are made to the Helm chart or if the chart is not designed specifically for Podman Quadlets, it may not work out of the box and may require some tweaking or corrections.
+> - **Proxmox Native OCI (`deploy/tofu/proxmox/oci/`)** relies on native OCI-to-LXC support newly released in Proxmox VE 9.1+. It is experimental, may be untested, and is not guaranteed to work — it is included for experimentation.
+
 Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/lab-zitadel`).
 
 It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/lab-zitadel` or `../../../helm` locally, automatically running `helm dependency build` for local paths) on the control node with `httpRoute.enabled=false`, maps `app_secrets` (`ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `POSTGRES_PASSWORD`, and optional `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD`) into Helm values, and deploys the rendered manifest as a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/zitadel.kube` + `0600` `/etc/containers/systemd/zitadel.yaml`) publishing both ZITADEL Core (`8080:8080`) and Login V2 UI (`3000:3000`).
