@@ -50,7 +50,7 @@ PostgreSQL Service (zitadel-pg:5432) ──▶ Rootless PostgreSQL Pod (Longhorn
 - **Local Preview (`compose.yml`)**:
   - Spin up ZITADEL Core + rootless PostgreSQL locally on `http://localhost:8080/ui/console` in seconds without requiring a cluster or hypervisor.
 - **Environment, Tooling & CI (`mise`, `hk`, `.github/workflows/`)**:
-  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.1`) workflows for linting (`actionlint`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing the Helm chart and OpenTofu Proxmox modules (`proxmox/lxc`, `proxmox/oci`) to GHCR.
+  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.25.3`) workflows for linting (`actionlint`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing the Helm chart and OpenTofu Proxmox modules (`proxmox/lxc`, `proxmox/oci`) to GHCR.
 
 ---
 
