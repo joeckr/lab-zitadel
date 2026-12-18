@@ -3,7 +3,7 @@
 `lab-zitadel` is designed so **Flux CD** acts as the single GitOps operator for both deployment targets:
 
 - **Kubernetes (`deploy/helm/`)** — Reconciled via Flux `HelmRelease` pointing at `oci://ghcr.io/joeckr/charts/lab-zitadel`.
-- **Proxmox VE LXC (`deploy/tofu/proxmox/lxc/` with bundled `ansible/` rendering `helm_chart_ref` to a Quadlet `.kube` unit)** — Published as an OCI module artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/lab-zitadel`) and reconciled via Flux [`tofu-controller`](https://github.com/flux-iac/tofu-controller) using an Ansible + Helm `tf-runner` image. An experimental Proxmox VE 9.1+ native OCI target is also published from `deploy/tofu/proxmox/oci/` (`oci://ghcr.io/joeckr/tofu/proxmox/oci/lab-zitadel`).
+- **Proxmox VE LXC (`deploy/tofu/proxmox/quadlets/` with bundled `ansible/` rendering `helm_chart_ref` to a Quadlet `.kube` unit)** — Published as an OCI module artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/quadlets/lab-zitadel`) and reconciled via Flux [`tofu-controller`](https://github.com/flux-iac/tofu-controller) using an Ansible + Helm `tf-runner` image. An experimental Proxmox VE 9.1+ native OCI target is also published from `deploy/tofu/proxmox/oci/` (`oci://ghcr.io/joeckr/tofu/proxmox/oci/lab-zitadel`).
 - **Secrets (Both Targets)** — Synced from your secret store into Kubernetes `Secret` objects by **External Secrets Operator (ESO)** and injected into Helm and OpenTofu/Ansible without committing credentials to Git.
 
 ```text
@@ -25,7 +25,7 @@ Create `ExternalSecret` resources in your Flux cluster repo to materialize Kuber
 1. **Proxmox API token** (`proxmox-credentials`) — contains key `proxmox_api_token` (or `PROXMOX_VE_API_TOKEN`).
 2. **SSH private key** (`zitadel-ssh-key`) — contains key `id_ed25519` (mounted as a file into the `tofu-controller` runner pod).
 3. **ZITADEL secrets**:
-   - **Kubernetes (`zitadel-secrets`)** — referenced directly via `secret.existingSecret: zitadel-secrets` (keys: `ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD`, `ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD`) and `postgres.secret.existingSecret` (key: `POSTGRES_PASSWORD`).
+   - **Kubernetes (`zitadel-secrets`)** — referenced directly via `secret.existingSecret: zitadel-secrets` (keys: `ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `ZITADEL_DATABASE_POSTGRES_USER_PASSWORD`, `ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD`) and `postgres.auth.existingSecret` (key: `POSTGRES_PASSWORD`).
    - **Proxmox LXC (`zitadel-tofu-secrets`)** — passed to OpenTofu as a JSON-encoded map in key `app_secrets` so Ansible maps `ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `POSTGRES_PASSWORD`, and optional `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD` into the Helm values rendered into `/etc/containers/systemd/zitadel.yaml` (`0600`, `no_log: true`).
 
 Example `ExternalSecret` for `app_secrets` (JSON map for `tofu-controller` `varsFrom`):
@@ -67,18 +67,18 @@ spec:
 
 ## 2. Reconciling Proxmox LXC + Quadlet via Flux `tofu-controller`
 
-Point a Flux `Terraform` custom resource at `./deploy/tofu/proxmox/lxc` using an Ansible-enabled `tf-runner` image:
+Point a Flux `Terraform` custom resource at `./deploy/tofu/proxmox/quadlets` using an Ansible-enabled `tf-runner` image:
 
 ```yaml
 apiVersion: infra.contrib.fluxcd.io/v1alpha2
 kind: Terraform
 metadata:
-  name: zitadel-lxc
+  name: zitadel-quadlets
   namespace: flux-system
 spec:
   interval: 15m
   approvePlan: auto
-  path: ./deploy/tofu/proxmox/lxc
+  path: ./deploy/tofu/proxmox/quadlets
   sourceRef:
     kind: GitRepository
     name: lab-zitadel
@@ -176,7 +176,8 @@ spec:
         - "zitadel.joeckr.dev"
     postgres:
       enabled: true
+      auth:
+        existingSecret: zitadel-pg-secret
       secret:
         create: false
-        existingSecret: zitadel-pg-secret
 ```

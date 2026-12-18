@@ -6,11 +6,11 @@
 
 ## Hardened Pod Architecture (Kubernetes PSS `restricted`)
 
-All pods in [`deploy/helm/`](../deploy/helm/) (ZITADEL Core, ZITADEL Login V2, and the embedded `oci-postgres` subchart) comply with the Kubernetes **Pod Security Admission (PSA) `restricted`** profile:
+All pods in [`deploy/helm/`](../deploy/helm/) (ZITADEL Core, ZITADEL Login V2, and the embedded `postgres` subchart) comply with the Kubernetes **Pod Security Admission (PSA) `restricted`** profile:
 
 | Security Dimension | Restricted PSS Requirement | Implementation in `lab-zitadel` |
 |---|---|---|
-| **Workload Execution** | Non-root UID (`runAsNonRoot: true`) | ZITADEL Core (`1000:1000`), Login V2 (`1001:1001`), `oci-postgres` (rootless, `fsGroup: 1031`) |
+| **Workload Execution** | Non-root UID (`runAsNonRoot: true`) | ZITADEL Core (`1000:1000`), Login V2 (`1001:1001`), DHI PostgreSQL (`70:70`, `readOnlyRootFilesystem: true`) |
 | **Root Filesystem** | Hardened per workload | `readOnlyRootFilesystem: true` on ZITADEL Core (with `/tmp` `emptyDir`); Login V2 uses writable Next.js app directory (`readOnlyRootFilesystem: false`, documented in [`.trivyignore.yaml`](../.trivyignore.yaml)) |
 | **Capabilities** | Must drop `ALL` capabilities | `capabilities.drop: ["ALL"]` on all containers |
 | **Privilege Escalation** | Prohibited (`allowPrivilegeEscalation: false`) | Configured on ZITADEL Core, Login V2, and PostgreSQL containers |
@@ -19,7 +19,7 @@ All pods in [`deploy/helm/`](../deploy/helm/) (ZITADEL Core, ZITADEL Login V2, a
 | **Port Binding** | Unprivileged (> 1024) | ZITADEL Core `8080`, Login V2 `3000`, PostgreSQL `5432` |
 | **Routing & Transport** | Kubernetes Gateway API + `h2c` | `gateway.networking.k8s.io/v1` `HTTPRoute` with `appProtocol: kubernetes.io/h2c` behind Cloudflare Edge TLS |
 | **Login V2 Authentication** | Private Key JWT | Auto-generated RSA keypair (`kubernetes.io/tls` Secret, or user-supplied via `login.existingKeySecret`) mounted read-only into Core (`tls.crt`) and Login V2 (`tls.key`) |
-| **Secrets Management** | No credentials in Git | Supports `secret.existingSecret`, `postgres.secret.existingSecret`, and External Secrets Operator (ESO) |
+| **Secrets Management** | No credentials in Git | Supports `secret.existingSecret`, `postgres.auth.existingSecret`, and External Secrets Operator (ESO) |
 
 ---
 
@@ -34,7 +34,7 @@ Trivy scans `deploy/` in both local `hk check` hooks and GitHub Actions (`.githu
 
 ## Proxmox LXC Security Defaults
 
-The OpenTofu configurations in [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) and [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) follow least-privilege defaults:
+The OpenTofu configurations in [`deploy/tofu/proxmox/quadlets/`](../deploy/tofu/proxmox/quadlets/) and [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) follow least-privilege defaults:
 
 - **Unprivileged Containers**: `unprivileged = true` by default so container UIDs are mapped to unprivileged host UIDs.
 - **No Committed Credentials**: Authentication uses `PROXMOX_VE_API_TOKEN` or ESO-injected `proxmox_api_token` rather than storing secrets in `*.tfvars` files (gitignored).

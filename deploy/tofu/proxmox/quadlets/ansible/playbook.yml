@@ -68,11 +68,11 @@
               {% endfor %}
               {% if 'POSTGRES_PASSWORD' in resolved_app_secrets %}
               postgres:
+                auth:
+                  existingSecret: ""
+                  password: {{ resolved_app_secrets['POSTGRES_PASSWORD'] | to_json }}
                 secret:
                   create: true
-                  existingSecret: ""
-                  data:
-                    POSTGRES_PASSWORD: {{ resolved_app_secrets['POSTGRES_PASSWORD'] | to_json }}
               {% endif %}
           no_log: true
           when: resolved_app_secrets | length > 0
@@ -83,7 +83,9 @@
               {{
                 [
                   'helm', 'template', service_name, helm_chart_ref,
-                  '--set', 'httpRoute.enabled=false'
+                  '--set', 'httpRoute.enabled=false',
+                  '--set', 'postgres.workloadType=Deployment',
+                  '--set', 'postgres.hostOverride=zitadel-pg-pod'
                 ] + (
                   ['--version', helm_chart_version]
                   if (helm_chart_version is defined and (helm_chart_version | string | length) > 0)

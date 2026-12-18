@@ -14,7 +14,7 @@
 
 ## Tier 1: Local Container Validation (`compose.yml`)
 
-The [`compose.yml`](../compose.yml) configuration runs ZITADEL Core (`ghcr.io/zitadel/zitadel:v4.21.0`) and rootless PostgreSQL (`ghcr.io/joeckr/postgres:0.4.0`) locally using Podman Compose:
+The [`compose.yml`](../compose.yml) configuration runs ZITADEL Core (`dhi.io/zitadel:4.22.1-debian13`) and DHI PostgreSQL (`dhi.io/postgres:18.7-debian13`) locally using Podman Compose:
 
 ```sh
 # Start PostgreSQL and ZITADEL in detached mode
@@ -124,7 +124,7 @@ helm uninstall zitadel --namespace zitadel
 
 ---
 
-## OpenTofu, Ansible, and Security Validation (`deploy/tofu/proxmox/lxc/`, `deploy/tofu/proxmox/oci/`)
+## OpenTofu, Ansible, and Security Validation (`deploy/tofu/proxmox/quadlets/`, `deploy/tofu/proxmox/oci/`)
 
 Before committing or applying infrastructure changes to Proxmox VE:
 

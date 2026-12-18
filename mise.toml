@@ -56,8 +56,13 @@ podman compose down
 
 [tasks.play]
 description = "Run Podman Play for local helm chart testing"
-depends = ["helm-t"]
+depends = ["helm-d"]
 run = """
+helm template test deploy/helm/ \
+  --set postgres.workloadType=Deployment \
+  --set postgres.hostOverride=zitadel-pg-pod \
+  --set httpRoute.enabled=false \
+  > rendered.yaml
 podman play kube rendered.yaml --publish-all
 """
 
@@ -115,10 +120,10 @@ helm dependency build deploy/helm/
 """
 
 [tasks.tofu-init]
-description = "Initialize OpenTofu for a target (default: proxmox/lxc)"
-usage = 'arg "[target]" default="proxmox/lxc"'
+description = "Initialize OpenTofu for a target (default: proxmox/quadlets)"
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 tofu -chdir="deploy/tofu/$TARGET" init
 """
 
@@ -143,38 +148,38 @@ fi
 """
 
 [tasks.tofu-plan]
-description = "Plan OpenTofu changes for a target (default: proxmox/lxc)"
-usage = 'arg "[target]" default="proxmox/lxc"'
+description = "Plan OpenTofu changes for a target (default: proxmox/quadlets)"
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 tofu -chdir="deploy/tofu/$TARGET" plan
 """
 
 [tasks.tofu-apply]
-description = "Apply OpenTofu config for a target (default: proxmox/lxc)"
+description = "Apply OpenTofu config for a target (default: proxmox/quadlets)"
 raw = true
-usage = 'arg "[target]" default="proxmox/lxc"'
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 tofu -chdir="deploy/tofu/$TARGET" apply
 """
 
 [tasks.tofu-destroy]
-description = "Destroy OpenTofu resources for a target (default: proxmox/lxc)"
+description = "Destroy OpenTofu resources for a target (default: proxmox/quadlets)"
 raw = true
-usage = 'arg "[target]" default="proxmox/lxc"'
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 tofu -chdir="deploy/tofu/$TARGET" destroy
 """
 
 [tasks.tofu-test]
-description = "Test-deploy a target using terraform.tfvars and ~/.ssh/proxmox_lab (default: proxmox/lxc)"
+description = "Test-deploy a target using terraform.tfvars and ~/.ssh/proxmox_lab (default: proxmox/quadlets)"
 raw = true
-usage = 'arg "[target]" default="proxmox/lxc"'
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
 set -euo pipefail
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 DIR="deploy/tofu/$TARGET"
 TFVARS="$DIR/terraform.tfvars"
 if [ ! -f "$TFVARS" ]; then
@@ -195,11 +200,11 @@ tofu -chdir="$DIR" apply
 """
 
 [tasks.tofu-test-d]
-description = "Destroy the test deployment for a target (default: proxmox/lxc)"
+description = "Destroy the test deployment for a target (default: proxmox/quadlets)"
 raw = true
-usage = 'arg "[target]" default="proxmox/lxc"'
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 tofu -chdir="deploy/tofu/$TARGET" destroy
 """
 
@@ -218,19 +223,19 @@ fi
 """
 
 [tasks.ansible-check]
-description = "Dry-run bundled Ansible playbook for a target (default: proxmox/lxc)"
-usage = 'arg "[target]" default="proxmox/lxc"'
+description = "Dry-run bundled Ansible playbook for a target (default: proxmox/quadlets)"
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 DIR="deploy/tofu/$TARGET/ansible"
 ansible-playbook --check --diff -i "$DIR/inventory.yml" "$DIR/playbook.yml"
 """
 
 [tasks.ansible-deploy]
-description = "Run bundled Ansible playbook for a target (default: proxmox/lxc)"
-usage = 'arg "[target]" default="proxmox/lxc"'
+description = "Run bundled Ansible playbook for a target (default: proxmox/quadlets)"
+usage = 'arg "[target]" default="proxmox/quadlets"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
 DIR="deploy/tofu/$TARGET/ansible"
 ansible-playbook -i "$DIR/inventory.yml" "$DIR/playbook.yml"
 """

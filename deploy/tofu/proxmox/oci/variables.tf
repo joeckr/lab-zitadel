@@ -60,7 +60,7 @@ variable "start_on_boot" {
 variable "oci_image_reference" {
   description = "Fully qualified OCI container image reference to pull on Proxmox VE 9.1+"
   type        = string
-  default     = "ghcr.io/zitadel/zitadel:v4.21.0"
+  default     = "dhi.io/zitadel:4.22.1-debian13"
 }
 
 variable "oci_image_file_name" {

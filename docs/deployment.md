@@ -1,6 +1,6 @@
 # Deployment Methods
 
-`lab-zitadel` keeps [`deploy/helm/`](../deploy/helm/) as the **single source of truth** for the ZITADEL workload (ZITADEL Core + Login V2 UI + embedded `oci-postgres` subchart), while organizing target-specific tooling under [`deploy/`](../deploy/) alongside a root [`compose.yml`](../compose.yml) for fast local iteration.
+`lab-zitadel` keeps [`deploy/helm/`](../deploy/helm/) as the **single source of truth** for the ZITADEL workload (ZITADEL Core + Login V2 UI + embedded `postgres` subchart), while organizing target-specific tooling under [`deploy/`](../deploy/) alongside a root [`compose.yml`](../compose.yml) for fast local iteration.
 
 > [!IMPORTANT]
 > **Update the Hostname & Domain for Your Environment**
@@ -12,7 +12,7 @@
 |---|---|---|
 | **Podman / Docker Compose** | [`compose.yml`](../compose.yml) | Local workstation / container runtime (ZITADEL Core + PostgreSQL) |
 | **Helm Chart** | [`deploy/helm/`](../deploy/helm/) | Kubernetes clusters (Talos Linux + Traefik Gateway API `h2c` + Longhorn) and OCI chart source for Quadlet `.kube` |
-| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/quadlets/`](../deploy/tofu/proxmox/quadlets/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
 | **OpenTofu (Proxmox Native OCI)** | [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) | Experimental Proxmox VE 9.1+ native OCI-to-LXC (no Ansible/Podman; single ZITADEL container image) |
 
 ---
@@ -45,7 +45,7 @@ mise run down
 ### Prerequisites
 
 1. **Talos Linux Kubernetes cluster** with `kubectl` and `helm` (`>= 3.14`) configured.
-2. **Longhorn** installed with a `longhorn` `StorageClass` (or override `postgres.app.storageClass`).
+2. **Longhorn** installed with a `longhorn` `StorageClass` (or override `postgres.persistence.storageClass`).
 3. **Traefik (v3+) with Kubernetes Gateway API** enabled and a `Gateway` resource created (defaults expect `name: traefik-gateway` in namespace `gateway`, listener `web`).
    - Ensure the `Gateway` listener allows routes from the namespace where you install this chart (e.g., `allowedRoutes.namespaces.from: All` or `Selector`).
    - Traefik v3+ reads `appProtocol: kubernetes.io/h2c` on the ZITADEL Service to forward HTTP/2 / gRPC traffic over cleartext when TLS is terminated externally.
@@ -111,16 +111,15 @@ httpRoute:
 
 postgres:
   enabled: true
-  app:
+  persistence:
     storageClass: "longhorn"
-    storageSize: 5Gi
-  secret:
-    data:
-      # Must match POSTGRES_PASSWORD in zitadel-secrets
-      POSTGRES_PASSWORD: "<your-postgres-password>"
+    size: 5Gi
+  auth:
+    # Must match POSTGRES_PASSWORD in zitadel-secrets
+    password: "<your-postgres-password>"
 ```
 
-To use an external PostgreSQL database instead of the bundled `oci-postgres` subchart, set `postgres.enabled: false` and configure `externalPostgres.*`.
+To use an external PostgreSQL database instead of the bundled `postgres` subchart, set `postgres.enabled: false` and configure `externalPostgres.*`.
 
 ### Step 4: Deploy with Helm
 
@@ -157,7 +156,7 @@ helm upgrade --install zitadel oci://ghcr.io/joeckr/charts/lab-zitadel \
 
 | Parameter | Default | Description |
 |---|---|---|
-| `zitadel.image.repository` | `ghcr.io/zitadel/zitadel` | ZITADEL Core container image |
+| `zitadel.image.repository` | `dhi.io/zitadel` | ZITADEL Core container image |
 | `zitadel.image.tag` | `"v4.21.0"` | ZITADEL Core image tag |
 | `zitadel.externalDomain` | `"zitadel.joeckr.dev"` | Public ZITADEL hostname (**update for your domain**) |
 | `zitadel.externalPort` | `443` | Public external port |
@@ -177,10 +176,11 @@ helm upgrade --install zitadel oci://ghcr.io/joeckr/charts/lab-zitadel \
 | `httpRoute.enabled` | `true` | Create Gateway API `HTTPRoute` |
 | `httpRoute.parentRefs` | `gateway/traefik-gateway` (`web`) | Target Traefik Kubernetes `Gateway` reference |
 | `httpRoute.hostnames` | `["zitadel.joeckr.dev"]` | Hostnames matched by the `HTTPRoute` |
-| `postgres.enabled` | `true` | Deploy embedded `oci-postgres` subchart (`0.4.0`) |
-| `postgres.app.image` | `ghcr.io/joeckr/postgres` | Rootless PostgreSQL image |
-| `postgres.app.storageClass` | `"longhorn"` | StorageClass for PostgreSQL PVC |
-| `postgres.app.storageSize` | `5Gi` | Storage size for PostgreSQL PVC |
+| `postgres.enabled` | `true` | Deploy embedded `oci://ghcr.io/joeckr/charts/postgres` subchart (`0.1.0`) |
+| `postgres.workloadType` | `StatefulSet` | Workload controller for PostgreSQL (`StatefulSet` for K8s, `Deployment` for Quadlet) |
+| `postgres.image.repository` / `tag` | `dhi.io/postgres:18.7-debian13` | DHI PostgreSQL image |
+| `postgres.persistence.storageClass` | `"longhorn"` | StorageClass for PostgreSQL PVC |
+| `postgres.persistence.size` | `5Gi` | Storage size for PostgreSQL PVC |
 
 See [`deploy/helm/values.yaml`](../deploy/helm/values.yaml) for the complete list of configurable options.
 
@@ -190,18 +190,18 @@ See [`deploy/helm/values.yaml`](../deploy/helm/values.yaml) for the complete lis
 
 > [!WARNING]
 > **Proxmox LXC & OCI Deployments May Be Untested:**
-> - **Proxmox LXC (`deploy/tofu/proxmox/lxc/`)** renders `deploy/helm/` into a Podman Quadlet `.kube` unit inside an LXC. If changes are made to the Helm chart or if the chart is not designed specifically for Podman Quadlets, it may not work out of the box and may require some tweaking or corrections.
+> - **Proxmox LXC (`deploy/tofu/proxmox/quadlets/`)** renders `deploy/helm/` into a Podman Quadlet `.kube` unit inside an LXC. If changes are made to the Helm chart or if the chart is not designed specifically for Podman Quadlets, it may not work out of the box and may require some tweaking or corrections.
 > - **Proxmox Native OCI (`deploy/tofu/proxmox/oci/`)** relies on native OCI-to-LXC support newly released in Proxmox VE 9.1+. It is experimental, may be untested, and is not guaranteed to work — it is included for experimentation.
 
-Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/lxc/lab-zitadel`).
+Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/quadlets/ansible/playbook.yml`](../deploy/tofu/proxmox/quadlets/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR (`oci://ghcr.io/joeckr/tofu/proxmox/quadlets/lab-zitadel`).
 
 It renders `helm_chart_ref` (either `oci://ghcr.io/joeckr/charts/lab-zitadel` or `../../../helm` locally, automatically running `helm dependency build` for local paths) on the control node with `httpRoute.enabled=false`, maps `app_secrets` (`ZITADEL_MASTERKEY`, `ZITADEL_SESSION_COOKIE_SECRET`, `POSTGRES_PASSWORD`, and optional `ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD`) into Helm values, and deploys the rendered manifest as a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/zitadel.kube` + `0600` `/etc/containers/systemd/zitadel.yaml`) publishing both ZITADEL Core (`8080:8080`) and Login V2 UI (`3000:3000`).
 
-[`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) provisions the unprivileged Proxmox LXC (default: 2 vCPU, 2048 MiB RAM, 1024 MiB swap, 16 GiB disk) and invokes the Ansible playbook automatically via the `ansible/ansible` provider:
+[`deploy/tofu/proxmox/quadlets/`](../deploy/tofu/proxmox/quadlets/) provisions the unprivileged Proxmox LXC (default: 2 vCPU, 2048 MiB RAM, 1024 MiB swap, 16 GiB disk) and invokes the Ansible playbook automatically via the `ansible/ansible` provider:
 
 ```sh
 # 1. Copy example variables and customize
-cp deploy/tofu/proxmox/lxc/terraform.tfvars.example deploy/tofu/proxmox/lxc/terraform.tfvars
+cp deploy/tofu/proxmox/quadlets/terraform.tfvars.example deploy/tofu/proxmox/quadlets/terraform.tfvars
 
 # 2. Export Proxmox API credentials
 export PROXMOX_VE_API_TOKEN="user@pam!token-id=token-secret"
@@ -219,7 +219,7 @@ mise run tofu-destroy
 You can also run the bundled Ansible playbook standalone against any existing Linux host or LXC:
 
 ```sh
-cp deploy/tofu/proxmox/lxc/ansible/inventory.example.yml deploy/tofu/proxmox/lxc/ansible/inventory.yml
+cp deploy/tofu/proxmox/quadlets/ansible/inventory.example.yml deploy/tofu/proxmox/quadlets/ansible/inventory.yml
 mise run ansible-check
 mise run ansible-deploy
 ```

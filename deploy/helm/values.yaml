@@ -1,8 +1,8 @@
 # ZITADEL configuration
 zitadel:
   image:
-    repository: ghcr.io/zitadel/zitadel
-    tag: "v4.21.0"
+    repository: dhi.io/zitadel
+    tag: "4.22.1-debian13"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -77,7 +77,7 @@ login:
   enabled: true
   image:
     repository: ghcr.io/zitadel/zitadel-login
-    tag: "v4.21.0"
+    tag: "v4.22.1"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -154,49 +154,51 @@ httpRoute:
   pathType: PathPrefix
   filters: []
 
-# Embedded rootless PostgreSQL subchart (https://github.com/joeckr/oci-postgres, v0.4.0)
+# Embedded DHI PostgreSQL subchart (oci://ghcr.io/joeckr/charts/postgres, v0.1.0)
 postgres:
   enabled: true
-  app:
-    # Must be <= 15 characters (used as Kubernetes container port name by oci-postgres)
-    name: zitadel-pg
-    replicaCount: 1
-    image: ghcr.io/joeckr/postgres
-    # Overrides the image tag whose default is the chart appVersion.
-    tag: ""
+  fullnameOverride: zitadel-pg
+  # Set to "<fullnameOverride>-pod" when running under podman play kube / Quadlet
+  hostOverride: ""
+  # Use StatefulSet on Kubernetes; override to Deployment for podman play kube / Quadlet
+  workloadType: StatefulSet
+  image:
+    repository: dhi.io/postgres
+    tag: "18.7-debian13"
     pullPolicy: IfNotPresent
-    port: 5432
-    db: zitadel
-    user: zitadel
-    storageAccessMode: ReadWriteOnce
-    storageSize: 5Gi
-    storageClass: "longhorn"
-    resources:
-      requests:
-        cpu: 100m
-        memory: 256Mi
-      limits:
-        cpu: 500m
-        memory: 512Mi
-    podSecurityContext:
-      runAsNonRoot: true
-      seccompProfile:
-        type: RuntimeDefault
-      fsGroup: 1031
-    securityContext:
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop:
-          - ALL
-  initSchema:
-    enabled: false
+  auth:
+    database: zitadel
+    username: zitadel
+    existingSecret: ""
+    secretKeys:
+      passwordKey: "POSTGRES_PASSWORD"  # betterleaks:allow
+    password: "changeme"  # betterleaks:allow
   secret:
     create: true
-    existingSecret: ""
-    keys:
-      password: "POSTGRES_PASSWORD"  # betterleaks:allow
-    data:
-      POSTGRES_PASSWORD: "changeme"  # betterleaks:allow
+  service:
+    type: ClusterIP
+    port: 5432
+  persistence:
+    enabled: true
+    mountPath: /var/lib/postgresql
+    size: 5Gi
+    accessModes:
+      - ReadWriteOnce
+    storageClass: "longhorn"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  tolerations:
+    - key: "node-role.kubernetes.io/control-plane"
+      operator: "Exists"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/master"
+      operator: "Exists"
+      effect: "NoSchedule"
 
 # External PostgreSQL settings (used only when postgres.enabled is false)
 externalPostgres:
