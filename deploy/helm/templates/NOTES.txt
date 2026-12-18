@@ -14,7 +14,7 @@ lab-zitadel has been deployed to namespace "{{ .Release.Namespace }}".
    Password: (the configured adminPassword, or ZITADEL's default "Password1!" on first bootstrap)
 
 3. Next Steps:
-   - Replace all placeholder secrets (32-character masterkey, session cookie secret, and PostgreSQL password) or use `zitadel.existingSecret`.
+   - Replace all placeholder secrets (32-character masterkey, session cookie secret, and PostgreSQL password) or use `secret.existingSecret`.
    - Sign in to the ZITADEL Console and change the initial admin password immediately.
 {{- if .Values.login.enabled }}
    - Login V2 is enabled and authenticated via SystemAPIUser "{{ .Values.login.systemUserId }}" using TLS secret "{{ include "lab-zitadel.loginKeySecretName" . }}".

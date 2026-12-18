@@ -62,8 +62,8 @@ app.kubernetes.io/component: login
 Secret name for ZITADEL credentials
 */}}
 {{- define "lab-zitadel.secretName" -}}
-{{- if .Values.zitadel.existingSecret }}
-{{- .Values.zitadel.existingSecret }}
+{{- if .Values.secret.existingSecret }}
+{{- .Values.secret.existingSecret }}
 {{- else }}
 {{- printf "%s-secret" (include "lab-zitadel.fullname" .) }}
 {{- end }}
@@ -81,11 +81,23 @@ TLS Secret name for Login V2 SystemAPIUser RSA keypair
 {{- end }}
 
 {{/*
-PostgreSQL connection helpers
+PostgreSQL connection helpers (mirrors lab-postgres.fullname in joeckr/charts/postgres).
+Set postgres.hostOverride (e.g. "zitadel-pg-pod") when running under podman play kube / Quadlet.
 */}}
 {{- define "lab-zitadel.postgresHost" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.app.name }}
+{{- if .Values.postgres.hostOverride }}
+{{- .Values.postgres.hostOverride }}
+{{- else if .Values.postgres.fullnameOverride }}
+{{- .Values.postgres.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default "postgres" .Values.postgres.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
 {{- else }}
 {{- .Values.externalPostgres.host }}
 {{- end }}
@@ -93,7 +105,7 @@ PostgreSQL connection helpers
 
 {{- define "lab-zitadel.postgresPort" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.app.port }}
+{{- .Values.postgres.service.port }}
 {{- else }}
 {{- .Values.externalPostgres.port }}
 {{- end }}
@@ -101,7 +113,7 @@ PostgreSQL connection helpers
 
 {{- define "lab-zitadel.postgresDb" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.app.db }}
+{{- .Values.postgres.auth.database }}
 {{- else }}
 {{- .Values.externalPostgres.db }}
 {{- end }}
@@ -109,7 +121,7 @@ PostgreSQL connection helpers
 
 {{- define "lab-zitadel.postgresUser" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.app.user }}
+{{- .Values.postgres.auth.username }}
 {{- else }}
 {{- .Values.externalPostgres.user }}
 {{- end }}
@@ -117,7 +129,7 @@ PostgreSQL connection helpers
 
 {{- define "lab-zitadel.postgresPassword" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.secret.data.POSTGRES_PASSWORD }}
+{{- .Values.postgres.auth.password }}
 {{- else }}
 {{- .Values.externalPostgres.password }}
 {{- end }}
@@ -125,7 +137,7 @@ PostgreSQL connection helpers
 
 {{- define "lab-zitadel.postgresAdminUser" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.app.user }}
+{{- .Values.postgres.auth.username }}
 {{- else }}
 {{- default .Values.externalPostgres.user .Values.externalPostgres.adminUser }}
 {{- end }}
@@ -133,7 +145,7 @@ PostgreSQL connection helpers
 
 {{- define "lab-zitadel.postgresAdminPassword" -}}
 {{- if .Values.postgres.enabled }}
-{{- .Values.postgres.secret.data.POSTGRES_PASSWORD }}
+{{- .Values.postgres.auth.password }}
 {{- else }}
 {{- default .Values.externalPostgres.password .Values.externalPostgres.adminPassword }}
 {{- end }}

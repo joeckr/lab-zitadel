@@ -1,8 +1,11 @@
+# Required when pulling from dhi.io or a private registry
+imagePullSecrets: []
+
 # ZITADEL configuration
 zitadel:
   image:
-    repository: ghcr.io/zitadel/zitadel
-    tag: "v4.22.0"
+    repository: dhi.io/zitadel
+    tag: "4.22.1-debian13"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -19,19 +22,12 @@ zitadel:
   # - "disabled": serves cleartext HTTP/2 (h2c) for local/non-TLS setups
   tlsMode: "external"
 
-  # 32-character masterkey used by ZITADEL to encrypt sensitive database fields.
-  # Set secretCreate: false or provide existingSecret to manage credentials externally (e.g., External Secrets Operator).
-  secretCreate: true
-  masterkey: "changeme-32-character-masterkey!"  # betterleaks:allow
-  existingSecret: ""
   podAnnotations: {}
 
   # Optional initial instance bootstrap settings (applied only on first initialization)
   firstInstance:
     orgName: "ZITADEL"
     adminUsername: "zitadel-admin"
-    # Leave empty to use ZITADEL's built-in initial password (Password1!) with forced reset
-    adminPassword: ""
     adminPasswordChangeRequired: true
 
   # Require standalone Login V2 UI (ghcr.io/zitadel/zitadel-login).
@@ -84,7 +80,7 @@ login:
   enabled: true
   image:
     repository: ghcr.io/zitadel/zitadel-login
-    tag: "v4.22.0"
+    tag: "v4.22.1"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -97,10 +93,6 @@ login:
   # Optional pre-existing kubernetes.io/tls Secret containing tls.crt and tls.key (RSA keypair).
   # If empty, Helm auto-generates and persists a self-signed RSA keypair Secret.
   existingKeySecret: ""
-
-  # Secret (>= 32 chars) used by Login V2 to sign browser session cookies.
-  # When zitadel.existingSecret is set, provide ZITADEL_SESSION_COOKIE_SECRET in that Secret instead.
-  sessionCookieSecret: "changeme-32-character-cookie-sec"  # betterleaks:allow
 
   extraEnv: {}
 
@@ -128,6 +120,20 @@ login:
       drop:
         - ALL
 
+# Standardized secret management for ZITADEL Core and Login V2.
+# Set secret.create: false and provide secret.existingSecret when managing secrets externally (e.g., ESO).
+# Required keys in secret.existingSecret:
+#   ZITADEL_MASTERKEY (32 chars), ZITADEL_DATABASE_POSTGRES_USER_PASSWORD,
+#   ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD, ZITADEL_SESSION_COOKIE_SECRET (>= 32 chars when login.enabled)
+# Optional key: ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD
+secret:
+  create: true
+  existingSecret: ""
+  data:
+    ZITADEL_MASTERKEY: "changeme-32-character-masterkey!"  # betterleaks:allow
+    ZITADEL_SESSION_COOKIE_SECRET: "changeme-32-character-cookie-sec"  # betterleaks:allow
+    # ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ""
+
 service:
   type: ClusterIP
   port: 8080
@@ -151,49 +157,52 @@ httpRoute:
   pathType: PathPrefix
   filters: []
 
-# Embedded rootless PostgreSQL subchart (https://github.com/joeckr/oci-postgres, v0.4.0)
+# Embedded DHI PostgreSQL subchart (oci://ghcr.io/joeckr/charts/postgres, v0.1.0)
 postgres:
   enabled: true
-  app:
-    # Must be <= 15 characters (used as Kubernetes container port name by oci-postgres)
-    name: zitadel-pg
-    replicaCount: 1
-    image: ghcr.io/joeckr/postgres
-    # Overrides the image tag whose default is the chart appVersion.
-    tag: ""
+  fullnameOverride: zitadel-pg
+  # Set to "<fullnameOverride>-pod" when running under podman play kube / Quadlet
+  hostOverride: ""
+  # Use StatefulSet on Kubernetes; override to Deployment for podman play kube / Quadlet
+  workloadType: StatefulSet
+  image:
+    repository: dhi.io/postgres
+    tag: "18.7-debian13"
     pullPolicy: IfNotPresent
-    port: 5432
-    db: zitadel
-    user: zitadel
-    storageAccessMode: ReadWriteOnce
-    storageSize: 5Gi
-    storageClass: "longhorn"
-    resources:
-      requests:
-        cpu: 100m
-        memory: 256Mi
-      limits:
-        cpu: 500m
-        memory: 512Mi
-    podSecurityContext:
-      runAsNonRoot: true
-      seccompProfile:
-        type: RuntimeDefault
-      fsGroup: 1031
-    securityContext:
-      allowPrivilegeEscalation: false
-      capabilities:
-        drop:
-          - ALL
-  initSchema:
-    enabled: false
+  imagePullSecrets: []
+  auth:
+    database: zitadel
+    username: zitadel
+    existingSecret: ""
+    secretKeys:
+      passwordKey: "POSTGRES_PASSWORD"  # betterleaks:allow
+    password: "changeme"  # betterleaks:allow
   secret:
     create: true
-    existingSecret: ""
-    keys:
-      password: "POSTGRES_PASSWORD"  # betterleaks:allow
-    data:
-      POSTGRES_PASSWORD: "changeme"  # betterleaks:allow
+  service:
+    type: ClusterIP
+    port: 5432
+  persistence:
+    enabled: true
+    mountPath: /var/lib/postgresql
+    size: 5Gi
+    accessModes:
+      - ReadWriteOnce
+    storageClass: "longhorn"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  tolerations:
+    - key: "node-role.kubernetes.io/control-plane"
+      operator: "Exists"
+      effect: "NoSchedule"
+    - key: "node-role.kubernetes.io/master"
+      operator: "Exists"
+      effect: "NoSchedule"
 
 # External PostgreSQL settings (used only when postgres.enabled is false)
 externalPostgres:
