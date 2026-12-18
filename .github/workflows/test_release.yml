@@ -38,7 +38,7 @@ jobs:
       platform: 'proxmox'
       subpath: 'oci'
       module-path: 'deploy/tofu/proxmox/oci'
-      module-name: 'lab-zitadel'
+      module-name: 'zitadel'
       oras-version: '1.4.0'
       dry-run: true
   release:
