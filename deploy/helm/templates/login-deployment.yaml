@@ -27,6 +27,10 @@ spec:
       {{- end }}
     spec:
       automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.login.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

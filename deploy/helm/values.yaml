@@ -1,3 +1,6 @@
+# Required when pulling from dhi.io or a private registry
+imagePullSecrets: []
+
 # ZITADEL configuration
 zitadel:
   image:
@@ -166,6 +169,7 @@ postgres:
     repository: dhi.io/postgres
     tag: "18.7-debian13"
     pullPolicy: IfNotPresent
+  imagePullSecrets: []
   auth:
     database: zitadel
     username: zitadel
