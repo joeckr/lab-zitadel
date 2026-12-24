@@ -51,7 +51,7 @@ PostgreSQL Service (zitadel-pg:5432) ──▶ Rootless PostgreSQL Pod (Longhorn
 - **Local Preview (`compose.yml`)**:
   - Spin up ZITADEL Core + rootless PostgreSQL locally on `http://localhost:8080/ui/console` in seconds without requiring a cluster or hypervisor.
 - **Environment, Tooling & CI (`mise`, `hk`, `.github/workflows/`)**:
-  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.26.0`) workflows for linting (`actionlint`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing the Helm chart and OpenTofu Proxmox modules (`proxmox/quadlets`, `proxmox/oci`) to GHCR.
+  - Managed via `mise.toml` and `hk.pkl` with [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.28.0`) workflows for linting (`arbitre`, `ansible-lint`, `commitlint`, `opentofu-docs`, `opentofu-lint`, `shellcheck`), security (`betterleaks`, `trivy-config`, `zizmor`), and automated semantic releases publishing the Helm chart and OpenTofu Proxmox modules (`proxmox/quadlets`, `proxmox/oci`) to GHCR.
 
 ---
 
@@ -71,7 +71,6 @@ Extended guides live under [`docs/`](docs/README.md):
 ```text
 .
 ├── .github/
-│   ├── dependabot.yml
 │   └── workflows/
 │       ├── lint.yml                 # Lints workflows, Ansible, commits, OpenTofu, and shell scripts
 │       ├── security.yml             # Scans for secrets, IaC misconfigs (Trivy), and workflow security
